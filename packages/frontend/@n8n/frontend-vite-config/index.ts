@@ -45,6 +45,7 @@ export const sourcePackages = [
  */
 export const modulePackages: Array<{ name: string; dir: string; entry?: boolean }> = [
 	{ name: '@n8n/frontend-module-promotions', dir: 'modules/promotions/frontend' },
+	{ name: '@n8n/frontend-module-diagrams', dir: 'modules/diagrams/frontend' },
 	{ name: '@n8n/frontend-module-apps', dir: 'modules/apps/frontend' },
 	{ name: '@n8n/frontend-module-self-healing', dir: 'modules/self-healing/frontend' },
 	{ name: '@n8n/frontend-module-inbox', dir: 'modules/inbox/frontend' },

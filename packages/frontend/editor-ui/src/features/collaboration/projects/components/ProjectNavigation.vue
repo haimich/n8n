@@ -25,6 +25,7 @@ import {
 import { useInstanceAiAvailable } from '@/features/ai/instanceAi/composables/useInstanceAiAvailability';
 import { useInstanceAiStore } from '@/features/ai/instanceAi/instanceAi.store';
 import { INBOX_VIEW } from '@n8n/frontend-module-inbox';
+import { DIAGRAMS_VIEW } from '@n8n/frontend-module-diagrams';
 import {
 	AGENT_N8N_CHAT_VIEW,
 	AGENT_N8N_CHAT_RECENT_THREADS_LIMIT,
@@ -238,6 +239,12 @@ const inbox = computed<IMenuItem>(() => ({
 	label: locale.baseText('inbox.title'),
 	route: { to: { name: INBOX_VIEW } },
 }));
+const diagrams = computed<IMenuItem>(() => ({
+	id: 'diagrams',
+	icon: 'waypoints',
+	label: locale.baseText('diagrams.title'),
+	route: { to: { name: DIAGRAMS_VIEW } },
+}));
 const chat = computed<IMenuItem>(() => ({
 	id: 'chat',
 	icon: 'message-circle',
@@ -321,6 +328,12 @@ onBeforeUnmount(() => {
 				:compact="props.collapsed"
 				:active="sidebarActiveTabId === 'inbox'"
 				data-test-id="project-inbox-menu-item"
+			/>
+			<N8nMenuItem
+				:item="diagrams"
+				:compact="props.collapsed"
+				:active="sidebarActiveTabId === 'diagrams'"
+				data-test-id="project-diagrams-menu-item"
 			/>
 			<N8nMenuItem
 				v-if="isChatLinkAvailable"
