@@ -175,4 +175,147 @@ describe('useDiagramsStore', () => {
 		expect(store.lanes.map((l) => l.id)).toEqual([second.id]);
 		expect(store.canRemoveLane(second.id)).toBe(false);
 	});
+
+	it('snaps a moved step to the grid', () => {
+		const store = freshStore();
+		const step = store.addStep('task', store.lanes[0].id, 0);
+
+		store.moveStep(step.id, { x: 103, y: 57 });
+
+		expect(store.getStep(step.id)?.position).toEqual({ x: 96, y: 64 });
+	});
+
+	describe('copy and paste', () => {
+		it('does nothing without a selected step', () => {
+			const store = freshStore();
+
+			expect(store.copySelection()).toBe(false);
+			expect(store.paste()).toBeUndefined();
+		});
+
+		it('pastes a copy below the step, without its flows, and selects it', () => {
+			const store = freshStore();
+			const laneId = store.lanes[0].id;
+			const gateway = store.addStep('gateway', laneId, 96, { name: 'Valid?', rules: 'r' });
+			const end = store.addStep('end', laneId, 300);
+			store.connect(gateway.id, end.id);
+			store.select({ type: 'step', id: gateway.id });
+
+			store.copySelection();
+			const pasted = store.paste();
+
+			expect(pasted).toMatchObject({
+				kind: 'gateway',
+				name: 'Valid?',
+				rules: 'r',
+				defaultFlowId: null,
+			});
+			expect(pasted?.id).not.toBe(gateway.id);
+			expect(pasted?.position).toEqual({ x: gateway.position.x, y: 96 + 64 + 32 });
+			expect(store.flows).toHaveLength(1);
+			expect(store.selection).toEqual({ type: 'step', id: pasted?.id });
+		});
+
+		it('stacks repeated pastes and keeps the copy after the source changes', () => {
+			const store = freshStore();
+			const step = store.addStep('task', store.lanes[0].id, 96, { name: 'Intake' });
+
+			store.copySelection();
+			store.updateStep(step.id, { name: 'Renamed' });
+			const first = store.paste();
+			const second = store.paste();
+
+			expect(first?.name).toBe('Intake');
+			expect(second?.position.y).toBe((first?.position.y ?? 0) + 64 + 32);
+			expect(store.steps).toHaveLength(3);
+		});
+
+		it('skips steps that are in the way', () => {
+			const store = freshStore();
+			const laneId = store.lanes[0].id;
+			const step = store.addStep('task', laneId, 96);
+			// An end event directly below the task, in the same column.
+			store.addStep('end', laneId, 96 + 64 + 32);
+			store.select({ type: 'step', id: step.id });
+
+			store.copySelection();
+			const pasted = store.paste();
+
+			expect(pasted?.position.y).toBe(96 + 64 + 32 + 32 + 32);
+		});
+	});
+
+	describe('undo and redo', () => {
+		it('undoes and redoes a change', () => {
+			const store = freshStore();
+			const step = store.addStep('task', store.lanes[0].id, 96);
+
+			expect(store.undo()).toBe(true);
+			expect(store.getStep(step.id)).toBeUndefined();
+
+			expect(store.redo()).toBe(true);
+			expect(store.getStep(step.id)).toBeDefined();
+		});
+
+		it('clears the redo stack on a new change', () => {
+			const store = freshStore();
+			store.addStep('task', store.lanes[0].id, 96);
+			store.undo();
+
+			store.addStep('end', store.lanes[0].id, 300);
+
+			expect(store.canRedo).toBe(false);
+		});
+
+		it('makes one step of fast typing in one field', () => {
+			const store = freshStore();
+			const step = store.addStep('task', store.lanes[0].id, 96);
+			store.updateStep(step.id, { name: 'I' });
+			store.updateStep(step.id, { name: 'In' });
+			store.updateStep(step.id, { name: 'Intake' });
+
+			store.undo();
+
+			expect(store.getStep(step.id)?.name).toBe('');
+		});
+
+		it('keeps separate steps for edits that are not text', () => {
+			const store = freshStore();
+			const step = store.addStep('task', store.lanes[0].id, 96);
+			store.updateStep(step.id, { autonomy: 1 });
+			store.updateStep(step.id, { autonomy: 2 });
+
+			store.undo();
+
+			expect(store.getStep(step.id)?.autonomy).toBe(1);
+		});
+
+		it('drops a selection that the restored diagram does not have', () => {
+			const store = freshStore();
+			const step = store.addStep('task', store.lanes[0].id, 96);
+			expect(store.selection).toEqual({ type: 'step', id: step.id });
+
+			store.undo();
+
+			expect(store.selection).toBeNull();
+		});
+
+		it('can undo starting a new diagram', () => {
+			const store = freshStore();
+			store.addStep('task', store.lanes[0].id, 96, { name: 'Keep me' });
+
+			store.clear();
+			store.undo();
+
+			expect(store.steps.map((s) => s.name)).toEqual(['Keep me']);
+		});
+
+		it('returns false when there is nothing to undo or redo', () => {
+			setActivePinia(createPinia());
+			const store = useDiagramsStore();
+
+			expect(store.undo()).toBe(false);
+			expect(store.redo()).toBe(false);
+		});
+	});
 });

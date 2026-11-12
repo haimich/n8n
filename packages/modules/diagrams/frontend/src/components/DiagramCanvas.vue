@@ -5,7 +5,7 @@ import { Controls } from '@vue-flow/controls';
 import { useEventListener } from '@vueuse/core';
 import { computed } from 'vue';
 
-import { DIAGRAM_FLOW_ID, GRID_SIZE } from '../diagrams.constants';
+import { DIAGRAM_FLOW_ID } from '../diagrams.constants';
 import { useDiagramsStore } from '../diagrams.store';
 import type { FlowEdgeData, StepNodeData } from '../diagrams.types';
 import { isHandleSide } from '../diagrams.utils';
@@ -14,6 +14,13 @@ import LaneLayer from './LaneLayer.vue';
 import EventNode from './nodes/EventNode.vue';
 import GatewayNode from './nodes/GatewayNode.vue';
 import TaskNode from './nodes/TaskNode.vue';
+
+/**
+ * Pixels the pointer can move before a press counts as a drag. A small jitter while
+ * clicking must still select the step. Snapping happens on drop in the store, because
+ * Vue Flow's live snapping makes a jitter either 0 or a full grid cell, never a click.
+ */
+const DRAG_THRESHOLD = 4;
 
 const store = useDiagramsStore();
 const { viewport } = useVueFlow(DIAGRAM_FLOW_ID);
@@ -70,9 +77,29 @@ function isEditableTarget(target: EventTarget | null) {
 	);
 }
 
+function hasTextSelection() {
+	const selection = window.getSelection();
+	return selection !== null && !selection.isCollapsed;
+}
+
 useEventListener(document, 'keydown', (event: KeyboardEvent) => {
+	// Inside a field the browser's own undo and clipboard apply.
+	if (isEditableTarget(event.target)) return;
+
+	if ((event.metaKey || event.ctrlKey) && !event.altKey) {
+		const key = event.key.toLowerCase();
+		const handled =
+			(key === 'z' && event.shiftKey && store.redo()) ||
+			(key === 'z' && !event.shiftKey && store.undo()) ||
+			(key === 'y' && !event.shiftKey && store.redo()) ||
+			(key === 'c' && !event.shiftKey && !hasTextSelection() && store.copySelection()) ||
+			(key === 'v' && !event.shiftKey && store.paste() !== undefined);
+		if (handled) event.preventDefault();
+		return;
+	}
+
 	if (event.key !== 'Delete' && event.key !== 'Backspace') return;
-	if (isEditableTarget(event.target) || !store.selection) return;
+	if (!store.selection) return;
 
 	const { type, id } = store.selection;
 	if (type === 'step') store.removeStep(id);
@@ -89,14 +116,14 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
 		:class="$style.canvas"
 		:connection-mode="ConnectionMode.Loose"
 		:delete-key-code="null"
-		:snap-to-grid="true"
-		:snap-grid="[GRID_SIZE, GRID_SIZE]"
+		:node-drag-threshold="DRAG_THRESHOLD"
 		:min-zoom="0.2"
 		:max-zoom="2"
 		:select-nodes-on-drag="false"
 		:elevate-edges-on-select="true"
 		fit-view-on-init
 		data-test-id="diagram-canvas"
+		@node-drag-start="({ node }) => store.select({ type: 'step', id: node.id })"
 		@node-drag-stop="onNodeDragStop"
 		@node-click="({ node }) => store.select({ type: 'step', id: node.id })"
 		@edge-click="({ edge }) => store.select({ type: 'flow', id: edge.id })"

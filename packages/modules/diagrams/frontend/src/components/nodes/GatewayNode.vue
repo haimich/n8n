@@ -55,12 +55,21 @@ const size = computed(() => ({
 }
 
 .label {
+	// BPMN puts the question at the top right of the gateway. There it stays clear of the
+	// flow that comes in from the top and of the flows that leave to the sides.
 	position: absolute;
-	bottom: calc(100% + var(--spacing--4xs));
-	left: 50%;
-	transform: translateX(-50%);
-	white-space: nowrap;
+	bottom: 75%;
+	left: 75%;
+	width: max-content;
+	max-width: 200px;
+	padding: var(--spacing--5xs) var(--spacing--3xs);
+	border: var(--border-width) solid var(--color--foreground);
+	border-radius: var(--radius--sm);
+	background: var(--color--background--light-3);
+	color: var(--color--text);
 	font-size: var(--font-size--2xs);
-	color: var(--color--text--tint-1);
+	font-weight: var(--font-weight--medium);
+	line-height: 1.3;
+	pointer-events: none;
 }
 </style>

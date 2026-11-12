@@ -128,6 +128,27 @@ function onNewDiagram() {
 			<N8nIconButton
 				variant="ghost"
 				size="small"
+				icon="undo-2"
+				:disabled="!store.canUndo"
+				:aria-label="i18n.baseText('diagrams.toolbar.undo')"
+				:title="i18n.baseText('diagrams.toolbar.undo')"
+				data-test-id="diagram-undo"
+				@click="store.undo()"
+			/>
+			<N8nIconButton
+				variant="ghost"
+				size="small"
+				icon="redo-2"
+				:disabled="!store.canRedo"
+				:aria-label="i18n.baseText('diagrams.toolbar.redo')"
+				:title="i18n.baseText('diagrams.toolbar.redo')"
+				data-test-id="diagram-redo"
+				@click="store.redo()"
+			/>
+			<span :class="$style.divider" />
+			<N8nIconButton
+				variant="ghost"
+				size="small"
 				icon="maximize"
 				:aria-label="i18n.baseText('diagrams.toolbar.fitView')"
 				:title="i18n.baseText('diagrams.toolbar.fitView')"

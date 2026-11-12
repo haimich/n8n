@@ -2,12 +2,13 @@ import { generateNanoId } from '@n8n/utils/generate-nano-id';
 import { isRecord } from '@n8n/utils/is-record';
 import { useLocalStorage } from '@vueuse/core';
 import { defineStore } from 'pinia';
-import { computed, ref, toRaw } from 'vue';
+import { computed, ref, shallowRef, toRaw } from 'vue';
 
 import { findLaneOfStep, getCenteredStepX } from './composables/useLaneAssignment';
 import {
 	DEFAULT_LANE_WIDTH,
 	DIAGRAM_STORAGE_KEY,
+	GRID_SIZE,
 	LANE_BOTTOM_PADDING,
 	LANE_COLORS,
 	MIN_LANE_HEIGHT,
@@ -24,6 +25,14 @@ import type {
 	StepKind,
 	XYPosition,
 } from './diagrams.types';
+
+const PASTE_GAP = 2 * GRID_SIZE;
+const HISTORY_LIMIT = 100;
+const HISTORY_COALESCE_MS = 1000;
+
+function snapToGrid(value: number) {
+	return Math.round(value / GRID_SIZE) * GRID_SIZE;
+}
 
 export function createStep(kind: StepKind, position: XYPosition, overrides: Partial<Step> = {}) {
 	const step: Step = {
@@ -108,10 +117,83 @@ export const useDiagramsStore = defineStore('diagrams', () => {
 		return Math.max(MIN_LANE_HEIGHT, bottom + LANE_BOTTOM_PADDING);
 	});
 
-	function update(mutator: (draft: DiagramDocument) => void) {
-		const draft = structuredClone(toRaw(doc.value));
+	// History. Each entry is a full snapshot: diagrams are small, and snapshots cannot drift
+	// out of sync the way inverse operations can. It lives in memory only.
+
+	const undoStack = shallowRef<DiagramDocument[]>([]);
+	const redoStack = shallowRef<DiagramDocument[]>([]);
+	let lastCoalesceKey: string | undefined;
+	let lastChangeAt = 0;
+
+	const canUndo = computed(() => undoStack.value.length > 0);
+	const canRedo = computed(() => redoStack.value.length > 0);
+
+	function snapshot() {
+		return structuredClone(toRaw(doc.value));
+	}
+
+	/**
+	 * Applies a change and records the state before it. Changes with the same `coalesceKey`
+	 * that follow each other quickly (typing in a field, dragging a lane edge) make one step.
+	 */
+	function update(mutator: (draft: DiagramDocument) => void, coalesceKey?: string) {
+		const before = snapshot();
+		const draft = snapshot();
 		mutator(draft);
+
+		const now = Date.now();
+		const coalesce =
+			coalesceKey !== undefined &&
+			coalesceKey === lastCoalesceKey &&
+			now - lastChangeAt < HISTORY_COALESCE_MS;
+		if (!coalesce) {
+			undoStack.value = [...undoStack.value, before].slice(-HISTORY_LIMIT);
+		}
+		redoStack.value = [];
+		lastCoalesceKey = coalesceKey;
+		lastChangeAt = now;
+
 		stored.value = draft;
+	}
+
+	function restore(next: DiagramDocument) {
+		stored.value = next;
+		lastCoalesceKey = undefined;
+		// Drop a selection that points at something the restored diagram does not have.
+		const current = selection.value;
+		if (!current) return;
+		const exists =
+			current.type === 'step'
+				? next.steps.some((s) => s.id === current.id)
+				: current.type === 'flow'
+					? next.flows.some((f) => f.id === current.id)
+					: next.lanes.some((l) => l.id === current.id);
+		if (!exists) select(null);
+	}
+
+	function undo() {
+		const previous = undoStack.value.at(-1);
+		if (!previous) return false;
+		redoStack.value = [...redoStack.value, snapshot()];
+		undoStack.value = undoStack.value.slice(0, -1);
+		restore(previous);
+		return true;
+	}
+
+	function redo() {
+		const next = redoStack.value.at(-1);
+		if (!next) return false;
+		undoStack.value = [...undoStack.value, snapshot()];
+		redoStack.value = redoStack.value.slice(0, -1);
+		restore(next);
+		return true;
+	}
+
+	/** Text edits coalesce per field, other edits are one history step each. */
+	function textCoalesceKey(id: string, patch: object) {
+		const values = Object.values(patch);
+		if (values.length === 0 || !values.every((v) => typeof v === 'string')) return undefined;
+		return `${id}:${Object.keys(patch).sort().join(',')}`;
 	}
 
 	function getStep(id: string) {
@@ -146,10 +228,13 @@ export const useDiagramsStore = defineStore('diagrams', () => {
 	}
 
 	function updateLane(id: string, patch: Partial<Omit<Lane, 'id'>>) {
-		update((d) => {
-			const lane = d.lanes.find((l) => l.id === id);
-			if (lane) Object.assign(lane, patch);
-		});
+		update(
+			(d) => {
+				const lane = d.lanes.find((l) => l.id === id);
+				if (lane) Object.assign(lane, patch);
+			},
+			textCoalesceKey(id, patch),
+		);
 	}
 
 	/**
@@ -167,7 +252,7 @@ export const useDiagramsStore = defineStore('diagrams', () => {
 			for (const step of d.steps) {
 				if (shifted.has(step.id)) step.position.x += delta;
 			}
-		});
+		}, `resize:${id}`);
 	}
 
 	function stepIdsRightOfLane(laneIndex: number) {
@@ -212,14 +297,70 @@ export const useDiagramsStore = defineStore('diagrams', () => {
 	}
 
 	function updateStep(id: string, patch: Partial<Omit<Step, 'id'>>) {
-		update((d) => {
-			const step = d.steps.find((s) => s.id === id);
-			if (step) Object.assign(step, patch);
-		});
+		update(
+			(d) => {
+				const step = d.steps.find((s) => s.id === id);
+				if (step) Object.assign(step, patch);
+			},
+			textCoalesceKey(id, patch),
+		);
 	}
 
+	/** Positions snap to the grid on drop, not while dragging: see the canvas drag threshold. */
 	function moveStep(id: string, position: XYPosition) {
-		updateStep(id, { position: { x: position.x, y: position.y } });
+		updateStep(id, { position: { x: snapToGrid(position.x), y: snapToGrid(position.y) } });
+	}
+
+	// Clipboard. It holds a copy of one step, without its flows.
+
+	const clipboard = shallowRef<Step | null>(null);
+
+	function copySelection() {
+		if (!selectedStep.value) return false;
+		clipboard.value = structuredClone(toRaw(selectedStep.value));
+		return true;
+	}
+
+	/** The first spot below `source`, in the same column, that does not overlap another step. */
+	function findFreePositionBelow(source: Step): XYPosition {
+		const { width, height } = STEP_SIZES[source.kind];
+		const x = source.position.x;
+		let y = source.position.y + height + PASTE_GAP;
+
+		const overlapping = () =>
+			steps.value.find((other) => {
+				const size = STEP_SIZES[other.kind];
+				return (
+					other.position.x < x + width &&
+					x < other.position.x + size.width &&
+					other.position.y < y + height + PASTE_GAP &&
+					y < other.position.y + size.height + PASTE_GAP
+				);
+			});
+
+		for (let blocker = overlapping(); blocker; blocker = overlapping()) {
+			y = blocker.position.y + STEP_SIZES[blocker.kind].height + PASTE_GAP;
+		}
+		return { x, y };
+	}
+
+	/** Pastes below the copied step. A second paste goes below the first one. */
+	function paste() {
+		const source = clipboard.value;
+		if (!source) return undefined;
+		const position = findFreePositionBelow(source);
+		const step: Step = {
+			...structuredClone(source),
+			id: generateNanoId(),
+			position,
+			defaultFlowId: null,
+		};
+		update((d) => {
+			d.steps.push(step);
+		});
+		clipboard.value = step;
+		select({ type: 'step', id: step.id });
+		return step;
 	}
 
 	function moveStepToLane(id: string, laneId: string) {
@@ -280,10 +421,13 @@ export const useDiagramsStore = defineStore('diagrams', () => {
 	}
 
 	function updateFlow(id: string, patch: Partial<Pick<Flow, 'label' | 'kind'>>) {
-		update((d) => {
-			const flow = d.flows.find((f) => f.id === id);
-			if (flow) Object.assign(flow, patch);
-		});
+		update(
+			(d) => {
+				const flow = d.flows.find((f) => f.id === id);
+				if (flow) Object.assign(flow, patch);
+			},
+			textCoalesceKey(id, patch),
+		);
 	}
 
 	function removeFlow(id: string) {
@@ -307,7 +451,11 @@ export const useDiagramsStore = defineStore('diagrams', () => {
 			color: 'slate',
 			width: DEFAULT_LANE_WIDTH,
 		};
-		stored.value = { version: 1, lanes: [lane], steps: [], flows: [] };
+		update((d) => {
+			d.lanes = [lane];
+			d.steps = [];
+			d.flows = [];
+		});
 		select(null);
 	}
 
@@ -333,11 +481,17 @@ export const useDiagramsStore = defineStore('diagrams', () => {
 		updateStep,
 		moveStep,
 		moveStepToLane,
+		copySelection,
+		paste,
 		removeStep,
 		connect,
 		updateFlow,
 		removeFlow,
 		setDefaultFlow,
 		clear,
+		canUndo,
+		canRedo,
+		undo,
+		redo,
 	};
 });
