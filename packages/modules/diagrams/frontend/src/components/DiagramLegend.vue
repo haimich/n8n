@@ -3,6 +3,7 @@ import { N8nIcon, N8nText } from '@n8n/design-system';
 import { useI18n } from '@n8n/i18n';
 
 import { AUTONOMY_LEVELS, TASK_TYPE_ICONS, TASK_TYPES } from '../diagrams.constants';
+import AutonomyBadge from './AutonomyBadge.vue';
 
 const i18n = useI18n();
 </script>
@@ -27,10 +28,11 @@ const i18n = useI18n();
 		</ul>
 		<ul :class="$style.list">
 			<li v-for="level in AUTONOMY_LEVELS" :key="level">
-				<span :class="$style.badge">L{{ level }}</span>
+				<AutonomyBadge :level="level" />
 				{{ i18n.baseText(`diagrams.autonomy.${level}`) }}
 			</li>
 		</ul>
+		<N8nText size="small" color="text-light">{{ i18n.baseText('diagrams.legend.human') }}</N8nText>
 		<N8nText size="small" color="text-light">{{
 			i18n.baseText('diagrams.legend.gateway')
 		}}</N8nText>
@@ -62,13 +64,5 @@ const i18n = useI18n();
 		align-items: center;
 		gap: var(--spacing--4xs);
 	}
-}
-
-.badge {
-	padding: 0 var(--spacing--3xs);
-	border-radius: var(--radius--full);
-	background: var(--color--success--tint-2);
-	color: var(--color--neutral-black);
-	font-weight: var(--font-weight--bold);
 }
 </style>

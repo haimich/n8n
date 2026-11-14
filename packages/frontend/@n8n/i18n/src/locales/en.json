@@ -6901,6 +6901,7 @@
 	"diagrams.legend.dotted": "Dotted lines show scheduled reminders. A dashed border shows a step outside the automation.",
 	"diagrams.legend.external": "external",
 	"diagrams.legend.gateway": "Gateway: the outcome with a slash is the default path. The other outcomes have labels.",
+	"diagrams.legend.human": "A light step with a thick border is a human checkpoint (L0 or L1). Orange badges show human work, green badges show agent work.",
 	"diagrams.legend.reminder": "reminder",
 	"diagrams.legend.title": "How to read",
 	"diagrams.panel.empty": "Select a step, a flow or a lane header to see its details.",

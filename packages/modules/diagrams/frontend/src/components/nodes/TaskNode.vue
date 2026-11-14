@@ -6,13 +6,15 @@ import { computed } from 'vue';
 
 import { STEP_SIZES, TASK_TYPE_ICONS } from '../../diagrams.constants';
 import type { StepNodeData } from '../../diagrams.types';
-import { laneColorVar } from '../../diagrams.utils';
+import { isHumanAutonomy, laneColorVar } from '../../diagrams.utils';
+import AutonomyBadge from '../AutonomyBadge.vue';
 import StepHandles from './StepHandles.vue';
 
 const props = defineProps<NodeProps<StepNodeData>>();
 const i18n = useI18n();
 
 const step = computed(() => props.data.step);
+const isHuman = computed(() => isHumanAutonomy(step.value.autonomy));
 const style = computed(() => ({
 	'--lane-color': laneColorVar(props.data.color),
 	width: `${STEP_SIZES.task.width}px`,
@@ -24,9 +26,11 @@ const style = computed(() => ({
 	<div
 		:class="{
 			[$style.task]: true,
+			[$style.human]: isHuman,
 			[$style.external]: step.external,
 			[$style.selected]: data.selected,
 		}"
+		:data-human-checkpoint="isHuman"
 		:style="style"
 		data-test-id="diagram-task-node"
 	>
@@ -42,7 +46,7 @@ const style = computed(() => ({
 			<N8nIcon v-if="step.external" icon="arrow-up-right" size="small" />
 		</div>
 		<span :class="$style.name">{{ step.name || i18n.baseText('diagrams.step.untitled') }}</span>
-		<span :class="$style.badge" data-test-id="diagram-autonomy-badge">L{{ step.autonomy }}</span>
+		<AutonomyBadge :class="$style.badge" :level="step.autonomy" />
 		<StepHandles />
 	</div>
 </template>
@@ -59,6 +63,12 @@ const style = computed(() => ({
 	border-radius: var(--radius--lg);
 	background: color-mix(in srgb, var(--lane-color) 28%, var(--color--background--light-3));
 	color: var(--color--text);
+}
+
+// Human checkpoints keep the lane colour on a thick border only, so they stand out from tinted agent steps.
+.human {
+	border-width: 4px;
+	background: var(--color--background--light-3);
 }
 
 .external {
@@ -94,12 +104,7 @@ const style = computed(() => ({
 	position: absolute;
 	right: var(--spacing--2xs);
 	bottom: var(--spacing--3xs);
-	padding: 0 var(--spacing--3xs);
-	border-radius: var(--radius--full);
-	background: var(--color--success--tint-2);
-	color: var(--color--neutral-black);
 	font-size: var(--font-size--3xs);
-	font-weight: var(--font-weight--bold);
 }
 
 .reminder {
