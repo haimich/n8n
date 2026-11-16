@@ -138,6 +138,7 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
 				:selected-lane-id="store.selection?.type === 'lane' ? store.selection.id : undefined"
 				@select="(id) => store.select({ type: 'lane', id })"
 				@resize="store.resizeLane"
+				@move="store.moveLane"
 			/>
 		</template>
 		<template #node-task="nodeProps">

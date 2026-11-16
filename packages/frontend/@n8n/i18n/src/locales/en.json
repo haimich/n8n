@@ -6895,6 +6895,7 @@
 	"diagrams.kind.start": "Start",
 	"diagrams.kind.task": "Task",
 	"diagrams.lane.defaultName": "New actor",
+	"diagrams.lane.dragHint": "Click to edit the lane. Drag to move it.",
 	"diagrams.lane.untitled": "Untitled lane",
 	"diagrams.legend.colors": "The color shows the actor. The badge shows the autonomy level.",
 	"diagrams.legend.delete": "Select an element and press Delete to remove it. Press Cmd+C and Cmd+V to copy and paste a step, and Cmd+Z and Cmd+Shift+Z to undo and redo. Use Ctrl on Windows and Linux. Drag from the edge of a step to connect it.",

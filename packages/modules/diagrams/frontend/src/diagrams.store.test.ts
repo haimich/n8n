@@ -161,6 +161,43 @@ describe('useDiagramsStore', () => {
 		expect(moved && store.getLaneOfStep(moved)?.id).toBe(second.id);
 	});
 
+	it('moves a lane together with its steps', () => {
+		const store = freshStore();
+		const first = store.lanes[0];
+		const second = store.addLane('Bot');
+		store.resizeLane(second.id, first.width + 64);
+		const left = store.addStep('task', first.id, 0);
+		const right = store.addStep('task', second.id, 0);
+		const leftX = left.position.x;
+		const rightX = right.position.x;
+		const secondWidth = first.width + 64;
+
+		store.moveLane(second.id, 0);
+
+		expect(store.lanes.map((l) => l.id)).toEqual([second.id, first.id]);
+		expect(store.getStep(right.id)?.position.x).toBe(rightX - first.width);
+		expect(store.getStep(left.id)?.position.x).toBe(leftX + secondWidth);
+		const moved = store.getStep(right.id);
+		expect(moved && store.getLaneOfStep(moved)?.id).toBe(second.id);
+
+		store.undo();
+
+		expect(store.lanes.map((l) => l.id)).toEqual([first.id, second.id]);
+		expect(store.getStep(right.id)?.position.x).toBe(rightX);
+	});
+
+	it('ignores a lane move to the same position', () => {
+		const store = freshStore();
+		const first = store.lanes[0];
+		store.addLane('Bot');
+
+		store.moveLane(first.id, 0);
+		store.undo();
+
+		// The undo reverts addLane, so the no-op move left no history entry.
+		expect(store.lanes.map((l) => l.id)).toEqual([first.id]);
+	});
+
 	it('only removes empty lanes and keeps at least one lane', () => {
 		const store = freshStore();
 		const first = store.lanes[0];

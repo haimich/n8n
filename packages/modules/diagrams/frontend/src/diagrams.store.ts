@@ -4,7 +4,7 @@ import { useLocalStorage } from '@vueuse/core';
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, toRaw } from 'vue';
 
-import { findLaneOfStep, getCenteredStepX } from './composables/useLaneAssignment';
+import { findLaneOfStep, getCenteredStepX, getLaneBounds } from './composables/useLaneAssignment';
 import {
 	DEFAULT_LANE_WIDTH,
 	DIAGRAM_STORAGE_KEY,
@@ -255,6 +255,32 @@ export const useDiagramsStore = defineStore('diagrams', () => {
 		}, `resize:${id}`);
 	}
 
+	/** Moves a lane to a new position. Its steps move with it, so no step changes actor. */
+	function moveLane(id: string, toIndex: number) {
+		const fromIndex = lanes.value.findIndex((l) => l.id === id);
+		const target = Math.max(0, Math.min(toIndex, lanes.value.length - 1));
+		if (fromIndex === -1 || fromIndex === target) return;
+
+		const order = [...lanes.value];
+		const [lane] = order.splice(fromIndex, 1);
+		order.splice(target, 0, lane);
+
+		const oldX = new Map(getLaneBounds(lanes.value).map((b) => [b.lane.id, b.x]));
+		const newX = new Map(getLaneBounds(order).map((b) => [b.lane.id, b.x]));
+		const shiftByStep = new Map(
+			steps.value.map((step) => {
+				const laneId = getLaneOfStep(step)?.id ?? '';
+				return [step.id, (newX.get(laneId) ?? 0) - (oldX.get(laneId) ?? 0)];
+			}),
+		);
+		const orderIds = order.map((l) => l.id);
+
+		update((d) => {
+			d.lanes.sort((a, b) => orderIds.indexOf(a.id) - orderIds.indexOf(b.id));
+			for (const step of d.steps) step.position.x += shiftByStep.get(step.id) ?? 0;
+		});
+	}
+
 	function stepIdsRightOfLane(laneIndex: number) {
 		return steps.value
 			.filter((step) => {
@@ -475,6 +501,7 @@ export const useDiagramsStore = defineStore('diagrams', () => {
 		addLane,
 		updateLane,
 		resizeLane,
+		moveLane,
 		canRemoveLane,
 		removeLane,
 		addStep,
