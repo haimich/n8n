@@ -2,11 +2,11 @@
 import { N8nAlertDialog, N8nButton, N8nIconButton } from '@n8n/design-system';
 import { useToast } from '@n8n/composables/useToast';
 import { useI18n } from '@n8n/i18n';
-import { useVueFlow } from '@vue-flow/core';
 import { ref } from 'vue';
 
 import { useDiagramExport } from '../composables/useDiagramExport';
-import { DIAGRAM_FLOW_ID, LANE_HEADER_HEIGHT, STEP_SIZES } from '../diagrams.constants';
+import { useFitDiagram } from '../composables/useFitDiagram';
+import { LANE_HEADER_HEIGHT, STEP_SIZES } from '../diagrams.constants';
 import { useDiagramsStore } from '../diagrams.store';
 import type { Step, StepKind } from '../diagrams.types';
 
@@ -16,7 +16,7 @@ const STEP_GAP = 64;
 const store = useDiagramsStore();
 const i18n = useI18n();
 const toast = useToast();
-const { fitView } = useVueFlow(DIAGRAM_FLOW_ID);
+const { fitDiagram } = useFitDiagram();
 const { exportPng } = useDiagramExport();
 
 const isExporting = ref(false);
@@ -61,7 +61,7 @@ async function onExport() {
 function onNewDiagram() {
 	store.clear();
 	isNewOpen.value = false;
-	void fitView();
+	void fitDiagram();
 }
 </script>
 
@@ -153,7 +153,7 @@ function onNewDiagram() {
 				:aria-label="i18n.baseText('diagrams.toolbar.fitView')"
 				:title="i18n.baseText('diagrams.toolbar.fitView')"
 				data-test-id="diagram-fit-view"
-				@click="fitView()"
+				@click="fitDiagram()"
 			/>
 			<N8nButton
 				variant="ghost"

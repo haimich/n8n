@@ -6,6 +6,7 @@ import { useEventListener } from '@vueuse/core';
 import { computed } from 'vue';
 
 import { DIAGRAM_FLOW_ID } from '../diagrams.constants';
+import { useFitDiagram } from '../composables/useFitDiagram';
 import { useDiagramsStore } from '../diagrams.store';
 import type { FlowEdgeData, StepNodeData } from '../diagrams.types';
 import { isHandleSide } from '../diagrams.utils';
@@ -24,6 +25,7 @@ const DRAG_THRESHOLD = 4;
 
 const store = useDiagramsStore();
 const { viewport } = useVueFlow(DIAGRAM_FLOW_ID);
+const { fitDiagram } = useFitDiagram();
 
 const nodes = computed<Array<Node<StepNodeData>>>(() =>
 	store.steps.map((step) => ({
@@ -121,13 +123,13 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
 		:max-zoom="2"
 		:select-nodes-on-drag="false"
 		:elevate-edges-on-select="true"
-		fit-view-on-init
 		data-test-id="diagram-canvas"
 		@node-drag-start="({ node }) => store.select({ type: 'step', id: node.id })"
 		@node-drag-stop="onNodeDragStop"
 		@node-click="({ node }) => store.select({ type: 'step', id: node.id })"
 		@edge-click="({ edge }) => store.select({ type: 'flow', id: edge.id })"
 		@pane-click="store.select(null)"
+		@init="fitDiagram"
 		@connect="onConnect"
 	>
 		<template #zoom-pane>
